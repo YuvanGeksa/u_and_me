@@ -133,7 +133,7 @@ function load(i) {
   $("#seek").value = 0;
   $("#time").textContent = "0:00";
 }
-const play = () => audio.play().catch(() => {});
+const play = () => audio.play().catch(() => audio.onpause?.());
 const skip = d => { load(track + d); play(); };
 $("#play").onclick = () => (audio.paused ? play() : audio.pause());
 $("#prev").onclick = () => skip(-1);
@@ -147,7 +147,7 @@ audio.onerror = () => {
   $("#play").textContent = "Play";
   $("#toggle").classList.remove("spin");
 };
-audio.onended = () => skip(1);
+audio.loop = true; // lagu hanya berganti di bagian Final atau lewat tombol
 audio.ontimeupdate = () => {
   $("#seek").value = (audio.currentTime / audio.duration) * 100 || 0;
   $("#time").textContent = clock(audio.currentTime);
@@ -162,11 +162,67 @@ $("#toggle").onclick = () => {
 load(0);
 
 // Opening, navigasi, reveal, dan salju
+const root = document.documentElement;
 const intro = $("#intro");
-const open = () => intro.classList.add("open");
-$(".seal").onclick = open;
-setTimeout(open, 4000);
-$(".btn").onclick = () => { open(); play(); };
+let opened = false, peek = false;
+
+// Selalu mulai dari Intro dan terkunci sampai segel diketuk
+const jump = top => scrollTo({ top, behavior: "instant" });
+history.scrollRestoration = "manual";
+if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+jump(0);
+root.classList.add("locked");
+document.addEventListener("click", e => {
+  if (!opened && e.target.closest('a[href^="#"]')) e.preventDefault();
+});
+
+// Scroll halus 1,8 detik ke Wrapped; berhenti jika pengunjung mengambil alih
+function glide() {
+  const from = scrollY;
+  const to = from + $("#wrapped").getBoundingClientRect().top - (parseFloat(getComputedStyle(root).scrollPaddingTop) || 0);
+  if (calm) return jump(to);
+  let start, stopped;
+  ["wheel", "touchstart", "pointerdown", "keydown"].forEach(t => addEventListener(t, () => (stopped = true), { once: true, passive: true }));
+  requestAnimationFrame(function frame(now) {
+    if (stopped) return;
+    const p = Math.min((now - (start ??= now)) / 1800, 1);
+    jump(from + (to - from) * (p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2));
+    if (p < 1) requestAnimationFrame(frame);
+  });
+}
+
+$(".seal").onclick = () => {
+  if (opened) return;
+  opened = true;
+  intro.classList.add("open");
+  $(".letter").textContent = "untuk kamu aira";
+  if (track !== 0) load(0);
+  play(); // langsung di dalam klik agar diizinkan browser
+  setTimeout(() => {
+    root.classList.remove("locked");
+    glide();
+    // perlihatkan judul lagu 4 detik, setelah judul intro selesai tampil
+    if ($("#panel").inert) {
+      $("#toggle").click();
+      peek = true;
+      setTimeout(() => peek && !$("#panel").inert && $("#toggle").click(), 4000);
+    }
+  }, 3400); // animasi amplop dan judul selesai sekitar 2,8 detik
+};
+$("#player").addEventListener("pointerdown", () => (peek = false));
+
+// Lagu penutup: berganti sekali saja saat masuk Final
+if ("IntersectionObserver" in window) {
+  const finale = new IntersectionObserver(list => {
+    if (!opened || !list.some(e => e.isIntersecting)) return;
+    finale.disconnect();
+    if (track === 1) return;
+    const paused = audio.paused && audio.currentTime > 0; // dijeda sendiri oleh pengunjung
+    load(1);
+    if (!paused) play();
+  }, { rootMargin: "0px 0px -40% 0px" });
+  finale.observe($("#final"));
+}
 
 const sections = $$("section");
 const names = ["Intro", "Wrapped", "Gallery", "Memories", "Know", "Apology", "Words", "Final"];
@@ -227,13 +283,4 @@ if (!calm && matchMedia("(hover: hover) and (pointer: fine)").matches) {
         c.style.setProperty("--rx", `${(0.5 - y / r.height) * 7}deg`);
         c.style.setProperty("--ry", `${(x / r.width - 0.5) * 7}deg`);
       });
-    });
-    c.addEventListener("pointerleave", () => { cancelAnimationFrame(frame); c.style.removeProperty("--rx"); c.style.removeProperty("--ry"); });
-  });
-}
-
-for (let i = 0; i < 18; i++) {
-  const flake = document.createElement("i");
-  flake.style.cssText = `left:${Math.random() * 100}%;scale:${0.5 + Math.random() * 0.7};animation-duration:${9 + Math.random() * 9}s;animation-delay:-${Math.random() * 18}s`;
-  $("#snow").append(flake);
-}
+ 
