@@ -197,3 +197,7 @@ details[open] p { animation: page .7s ease; transform-origin: top; }
 #up.show { opacity: 1; visibility: visible; }
 #up:hover { background: var(--color-burgundy); }
 #up:active { scale: .92; }
+
+/* Kunci scroll sampai segel dibuka */
+html.locked main > section:not(#intro) { display: none; }
+@media (min-height: 600px) { html.locked { overflow: hidden; } }
